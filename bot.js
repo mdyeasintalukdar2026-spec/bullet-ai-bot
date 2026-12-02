@@ -83,7 +83,7 @@
         }
 
         function detectMarketSnapshot() {
-            let asset = "EUR/USD";
+            let asset = "";
             let payout = 85;
             try {
                 const candidates = document.querySelectorAll('[class*="asset"],[class*="pair"],[class*="symbol"],[class*="market"],[data-testid*="asset"],header button,header span,header div');
@@ -97,11 +97,15 @@
                         break;
                     }
                 }
+                if (!asset) {
+                    const m = (document.body ? document.body.innerText : "").match(/\b([A-Z]{3}\s*\/\s*[A-Z]{3}(?:\s*\(\s*OTC\s*\)|\s+OTC)?)\b/);
+                    if (m) asset = m[1].replace(/\s+/g, "").replace(/OTC/i, " OTC").trim();
+                }
                 const bodyText = document.body ? document.body.innerText : "";
                 const payoutMatch = bodyText.match(/(8\d|9\d)\s*%/);
                 if (payoutMatch) payout = parseFloat(payoutMatch[1]);
             } catch (_) {}
-            return { asset, payout };
+            return { asset: asset || "EUR/USD", payout };
         }
 
         let lk = false;
@@ -173,44 +177,59 @@
             return false;
         }
 
-        async function fetchRemoteSignal(seconds) {
+        function formatModeParam(seconds) {
+            return seconds === 60 ? "1m" : (seconds + "s");
+        }
+
+        function formatTimeLabel(seconds) {
+            return seconds === 60 ? "1M" : (seconds + "S");
+        }
+
+        async function fetchAuthenticSignal(seconds) {
             const snap = detectMarketSnapshot();
             try {
                 const controller = new AbortController();
-                const tid = setTimeout(function () { controller.abort(); }, 750);
-                const url = `${SERVER_URL}/signal?mode=${encodeURIComponent(seconds + "s")}&asset=${encodeURIComponent(snap.asset)}&payout=${encodeURIComponent(snap.payout)}&t=${Date.now()}`;
+                const tid = setTimeout(function () { controller.abort(); }, 1800);
+                const modeParam = formatModeParam(seconds);
+                const url = `${SERVER_URL}/signal?mode=${encodeURIComponent(modeParam)}&tf=${encodeURIComponent(modeParam)}&asset=${encodeURIComponent(snap.asset)}&payout=${encodeURIComponent(snap.payout)}&t=${Date.now()}`;
                 const data = await fetch(url, { signal: controller.signal }).then(function (r) {
                     return r.ok ? r.json() : null;
                 }).catch(function () { return null; });
                 clearTimeout(tid);
                 if (data) {
                     const sig = String(data.signal || data.direction || "").toUpperCase();
-                    if (sig === "CALL" || sig === "UP") return "UP";
-                    if (sig === "PUT" || sig === "DOWN") return "DOWN";
+                    if (sig === "PUT" || sig === "DOWN") {
+                        return { dir: "DOWN", asset: data.asset || snap.asset, conf: data.confidence || "" };
+                    }
+                    return { dir: "UP", asset: data.asset || snap.asset, conf: data.confidence || "" };
                 }
             } catch (_) {}
-            return Math.random() > 0.48 ? "UP" : "DOWN";
+            return { dir: "UP", asset: snap.asset, conf: "" };
         }
 
         const st = document.createElement("style");
         st.id = "bullet_styles_8k";
         st.textContent =
-            "@keyframes bGlow{0%{box-shadow:0 0 30px rgba(255,170,0,0.6),0 0 60px rgba(255,50,0,0.3),inset 0 0 20px rgba(255,200,0,0.4);border-color:#ffaa00}50%{box-shadow:0 0 45px rgba(0,240,255,0.8),0 0 80px rgba(112,0,255,0.5),inset 0 0 25px rgba(0,240,255,0.5);border-color:#00f0ff}100%{box-shadow:0 0 30px rgba(255,170,0,0.6),0 0 60px rgba(255,50,0,0.3),inset 0 0 20px rgba(255,200,0,0.4);border-color:#ffaa00}}" +
-            "@keyframes bRot{0%{transform:rotate(0deg)}100%{transform:rotate(360deg)}}" +
-            "@keyframes bFlm{0%{height:8px;opacity:0.7;filter:drop-shadow(0 0 8px #ff2200)}100%{height:18px;opacity:1;filter:drop-shadow(0 0 20px #ffbb00)}}" +
-            "@keyframes bLaserSweep{0%{top:2%;opacity:0}20%{opacity:1}80%{opacity:1}100%{top:96%;opacity:0}}" +
-            "@keyframes bPulseText{0%{filter:drop-shadow(0 0 8px #ffaa00);transform:scale(0.96)}50%{filter:drop-shadow(0 0 22px #00f0ff);transform:scale(1.05)}100%{filter:drop-shadow(0 0 8px #ffaa00);transform:scale(0.96)}}" +
-            "@keyframes bShockBlast{0%{transform:translate(-50%,-50%) scale(0.1);opacity:1;border-width:6px}100%{transform:translate(-50%,-50%) scale(3.2);opacity:0;border-width:1px}}" +
-            "#bullet_bot_core{position:fixed;top:15%;right:15px;width:142px;border-radius:71px 71px 18px 18px;background:linear-gradient(180deg,#1c1608 0%,#080b14 20%,#030408 85%,#190f05 100%);border:2.5px solid #ffaa00;backdrop-filter:blur(25px);z-index:2147483647;font-family:sans-serif;user-select:none;touch-action:none;padding:10px 8px 12px 8px;display:flex;flex-direction:column;align-items:center;box-sizing:border-box;cursor:grab;animation:bGlow 5s infinite alternate}" +
-            "#bullet_mini_orb{position:fixed;top:20%;right:15px;width:48px;height:48px;border-radius:50%;background:radial-gradient(circle,#ffffff 10%,#ffaa00 45%,#ff2200 90%);border:2.5px solid #fff;box-shadow:0 0 30px #ffaa00,0 0 60px #ff3300;z-index:2147483647;cursor:grab;display:none;align-items:center;justify-content:center;font-size:22px;animation:bRot 4s infinite linear;user-select:none;touch-action:none}" +
-            ".b-cone{width:36px;height:36px;border-radius:50%;background:radial-gradient(circle,#fff 10%,#ffaa00 40%,#ff2200 90%);display:flex;align-items:center;justify-content:center;animation:bRot 5s infinite linear;pointer-events:none}" +
-            ".b-chamb{width:100%;height:68px;margin:6px 0;background:rgba(2,5,12,0.95);border:1.5px solid rgba(255,170,0,0.5);border-radius:10px;display:flex;align-items:center;justify-content:center;overflow:hidden;box-shadow:inset 0 0 20px rgba(255,170,0,0.2),0 0 15px rgba(0,0,0,0.9);pointer-events:none}" +
-            ".b-pill{flex:1;text-align:center;font-size:8px;font-weight:900;color:#8da3c7;padding:5px 0;cursor:pointer;background:rgba(255,255,255,0.08);border-radius:6px;border:1px solid transparent}" +
-            ".b-pill.active{color:#000;background:#ffcc00;border-color:#fff;box-shadow:0 0 12px rgba(255,204,0,0.9)}" +
-            ".b-flm{width:50%;background:linear-gradient(180deg,#ffaa00,#ff2200,transparent);border-radius:0 0 8px 8px;animation:bFlm 0.4s infinite alternate;margin-top:4px;pointer-events:none}" +
+            "@keyframes bGlow{" +
+                "0%{box-shadow:0 0 36px rgba(255,170,0,0.85),0 0 72px rgba(255,50,0,0.45);border-color:#ffaa00}" +
+                "50%{box-shadow:0 0 54px rgba(0,240,255,0.95),0 0 92px rgba(140,0,255,0.62);border-color:#00f0ff}" +
+                "100%{box-shadow:0 0 36px rgba(255,170,0,0.85),0 0 72px rgba(255,50,0,0.45);border-color:#ffaa00}" +
+            "}" +
+            "@keyframes bRot{0%{transform:translate3d(0,0,0) rotate(0deg)}100%{transform:translate3d(0,0,0) rotate(360deg)}}" +
+            "@keyframes bFlm{0%{transform:translate3d(0,0,0) scaleY(0.75);opacity:0.75}100%{transform:translate3d(0,0,0) scaleY(1.2);opacity:1}}" +
+            "@keyframes bLaserSweep{0%{transform:translate3d(0,0,0);opacity:0}20%{opacity:1}80%{opacity:1}100%{transform:translate3d(0,92vh,0);opacity:0}}" +
+            "@keyframes bPulseText{0%{transform:translate3d(0,0,0) scale(0.96);opacity:0.82}50%{transform:translate3d(0,0,0) scale(1.06);opacity:1}100%{transform:translate3d(0,0,0) scale(0.96);opacity:0.82}}" +
+            "@keyframes bShockBlast{0%{transform:translate3d(-50%,-50%,0) scale(0.15);opacity:1}100%{transform:translate3d(-50%,-50%,0) scale(3.1);opacity:0}}" +
+            "#bullet_bot_core{position:fixed;top:15%;right:15px;width:164px;border-radius:82px 82px 20px 20px;background:linear-gradient(180deg,#1c1608 0%,#080b14 20%,#030408 85%,#190f05 100%);border:2.5px solid #ffaa00;z-index:2147483647;font-family:sans-serif;user-select:none;touch-action:none;padding:11px 9px 13px 9px;display:flex;flex-direction:column;align-items:center;box-sizing:border-box;cursor:grab;animation:bGlow 5.5s infinite alternate;will-change:transform,border-color,box-shadow}" +
+            "#bullet_mini_orb{position:fixed;top:20%;right:15px;width:62px;height:62px;border-radius:50%;background:radial-gradient(circle,#ffffff 10%,#ffaa00 45%,#ff2200 90%);border:2.5px solid #fff;box-shadow:0 0 34px #ffaa00,0 0 68px #ff3300;z-index:2147483647;cursor:grab;display:none;align-items:center;justify-content:center;font-size:27px;animation:bRot 4.5s infinite linear;user-select:none;touch-action:none;will-change:transform}" +
+            ".b-cone{width:42px;height:42px;border-radius:50%;background:radial-gradient(circle,#fff 10%,#ffaa00 40%,#ff2200 90%);display:flex;align-items:center;justify-content:center;animation:bRot 5s infinite linear;pointer-events:none;will-change:transform}" +
+            ".b-chamb{width:100%;height:74px;margin:7px 0;background:rgba(2,5,12,0.95);border:1.5px solid rgba(255,170,0,0.65);border-radius:10px;display:flex;align-items:center;justify-content:center;overflow:hidden;box-shadow:0 0 18px rgba(255,170,0,0.22);pointer-events:none}" +
+            ".b-pill{flex:1;text-align:center;font-size:8.5px;font-weight:900;color:#8da3c7;padding:6px 0;cursor:pointer;background:rgba(255,255,255,0.08);border-radius:6px;border:1px solid transparent}" +
+            ".b-pill.active{color:#000;background:#ffcc00;border-color:#fff;box-shadow:0 0 15px rgba(255,204,0,0.95)}" +
+            ".b-flm{width:54%;height:14px;background:linear-gradient(180deg,#ffaa00,#ff2200,transparent);border-radius:0 0 8px 8px;animation:bFlm 0.45s infinite alternate;margin-top:5px;pointer-events:none;will-change:transform,opacity}" +
             ".b-hud{position:fixed;inset:0;pointer-events:none;z-index:2147483640;display:none}" +
-            ".b-laser-beam{position:absolute;left:0;width:100%;height:4px;background:linear-gradient(90deg,transparent,#00f0ff 30%,#ffffff 50%,#ffaa00 70%,transparent);box-shadow:0 0 35px #00f0ff,0 0 70px #00f0ff,0 0 100px #ffaa00;animation:bLaserSweep 0.9s infinite ease-in-out}" +
-            ".b-shock-ring{position:absolute;top:50%;left:50%;width:280px;height:280px;border-radius:50%;border:4px solid #ffcc00;box-shadow:0 0 60px #ff3300,0 0 100px #ffaa00,inset 0 0 40px #ffaa00;animation:bShockBlast 0.7s ease-out forwards}";
+            ".b-laser-beam{position:absolute;top:2vh;left:0;width:100%;height:4px;background:linear-gradient(90deg,transparent,#00f0ff 30%,#ffffff 50%,#ffaa00 70%,transparent);box-shadow:0 0 28px #00f0ff,0 0 56px #ffaa00;animation:bLaserSweep 0.95s infinite ease-in-out;will-change:transform,opacity}" +
+            ".b-shock-ring{position:absolute;top:50%;left:50%;width:280px;height:280px;border-radius:50%;border:4px solid #ffcc00;box-shadow:0 0 42px #ff3300,0 0 70px #ffaa00;animation:bShockBlast 0.75s ease-out forwards;will-change:transform,opacity}";
         document.head.appendChild(st);
 
         const hud = document.createElement("div");
@@ -227,24 +246,23 @@
         const b = document.createElement("div");
         b.id = "bullet_bot_core";
         b.innerHTML =
-            '<div style="width:100%;display:flex;justify-content:space-between;align-items:center;padding:0 2px;">' +
-                '<div style="font-size:7px;color:#00f0ff;font-weight:900;">8K TURBO</div>' +
-                '<div id="b_hide" style="cursor:pointer;color:#000;font-size:8px;font-weight:900;padding:2px 6px;background:#ffaa00;border-radius:6px;border:1px solid #fff;box-shadow:0 0 10px #ffaa00;">👁 HIDE</div>' +
+            '<div style="width:100%;display:flex;justify-content:flex-end;align-items:center;padding:0 2px;">' +
+                '<div id="b_hide" style="cursor:pointer;color:#000;font-size:8.5px;font-weight:900;padding:2px 7px;background:#ffaa00;border-radius:6px;border:1px solid #fff;box-shadow:0 0 12px #ffaa00;">👁 HIDE</div>' +
             "</div>" +
-            '<div class="b-cone"><span style="font-size:15px;">🎯</span></div>' +
-            '<div style="text-align:center;margin-top:4px;pointer-events:none;">' +
-                '<div style="color:#ffcc00;font-size:12px;font-weight:900;letter-spacing:2px;text-shadow:0 0 12px rgba(255,204,0,0.9);">BULLET</div>' +
-                '<div id="b_stat" style="color:#00f0ff;font-size:7px;font-weight:900;">TARGET READY</div>' +
+            '<div class="b-cone"><span style="font-size:17px;">🎯</span></div>' +
+            '<div style="text-align:center;margin-top:5px;pointer-events:none;">' +
+                '<div style="color:#ffcc00;font-size:13px;font-weight:900;letter-spacing:2px;text-shadow:0 0 14px rgba(255,204,0,0.95);">BULLET</div>' +
+                '<div id="b_stat" style="color:#00f0ff;font-size:7.5px;font-weight:900;">TARGET READY</div>' +
             "</div>" +
-            '<div style="display:flex;width:100%;gap:4px;margin-top:6px;">' +
+            '<div style="display:flex;width:100%;gap:4px;margin-top:7px;">' +
                 '<div class="b-pill active" id="b_p5">5S</div>' +
                 '<div class="b-pill" id="b_p10">10S</div>' +
-                '<div class="b-pill" id="b_p15">15S</div>' +
+                '<div class="b-pill" id="b_p1m">1M</div>' +
             "</div>" +
             '<div class="b-chamb" id="b_chamb">' +
-                '<div style="color:rgba(255,170,0,0.85);font-size:8px;font-weight:900;letter-spacing:1px;text-shadow:0 0 8px rgba(255,170,0,0.6);">⚡ READY 5S</div>' +
+                '<div style="color:rgba(255,170,0,0.95);font-size:8.5px;font-weight:900;letter-spacing:1px;text-shadow:0 0 10px rgba(255,170,0,0.75);">⚡ READY 5S</div>' +
             "</div>" +
-            '<button id="b_btn" style="width:100%;background:linear-gradient(135deg,#ffaa00,#ff2a00,#880000);color:#fff;border:1.5px solid #ffdd44;border-radius:10px;padding:9px 0;font-size:11px;font-weight:900;letter-spacing:2px;cursor:pointer;box-shadow:0 0 25px rgba(255,60,0,0.8);text-shadow:0 0 5px #000;">🔥 SHOOT</button>' +
+            '<button id="b_btn" style="width:100%;background:linear-gradient(135deg,#ffaa00,#ff2a00,#880000);color:#fff;border:1.5px solid #ffdd44;border-radius:10px;padding:10px 0;font-size:11.5px;font-weight:900;letter-spacing:2px;cursor:pointer;box-shadow:0 0 28px rgba(255,60,0,0.88);text-shadow:0 0 5px #000;">🔥 SHOOT</button>' +
             '<div class="b-flm"></div>';
         document.body.appendChild(b);
 
@@ -300,54 +318,58 @@
 
         function setPill(sec, btn) {
             if (cfg.busy) return;
-            [document.getElementById("b_p5"), document.getElementById("b_p10"), document.getElementById("b_p15")].forEach(function (p) {
+            [document.getElementById("b_p5"), document.getElementById("b_p10"), document.getElementById("b_p1m")].forEach(function (p) {
                 p.classList.remove("active");
             });
             btn.classList.add("active");
             cfg.time = sec;
-            document.getElementById("b_stat").innerText = sec + "S CALIBER";
+            const lbl = formatTimeLabel(sec);
+            document.getElementById("b_stat").innerText = lbl + " CALIBER";
             document.getElementById("b_chamb").innerHTML =
-                '<div style="color:rgba(255,170,0,0.85);font-size:8px;font-weight:900;letter-spacing:1px;text-shadow:0 0 8px rgba(255,170,0,0.6);">⚡ READY ' + sec + 'S</div>';
+                '<div style="color:rgba(255,170,0,0.95);font-size:8.5px;font-weight:900;letter-spacing:1px;text-shadow:0 0 10px rgba(255,170,0,0.75);">⚡ READY ' + lbl + '</div>';
             snd("lock");
         }
 
         document.getElementById("b_p5").onclick = function () { setPill(5, this); };
         document.getElementById("b_p10").onclick = function () { setPill(10, this); };
-        document.getElementById("b_p15").onclick = function () { setPill(15, this); };
+        document.getElementById("b_p1m").onclick = function () { setPill(60, this); };
 
         document.getElementById("b_btn").onclick = function () {
             if (cfg.busy) return;
             cfg.busy = true;
             const btn = this;
+            const lbl = formatTimeLabel(cfg.time);
             btn.style.opacity = "0.5";
             btn.innerText = "FIRING...";
             hud.style.display = "block";
 
             const ch = document.getElementById("b_chamb");
             ch.innerHTML =
-                '<span style="color:#ffaa00;font-size:9.5px;font-weight:900;letter-spacing:1px;animation:bPulseText 0.35s infinite alternate;text-shadow:0 0 15px #ffaa00,0 0 30px #ff3300,0 0 45px #00f0ff;">⚡ SCANNING...</span>';
+                '<span style="color:#ffaa00;font-size:9.5px;font-weight:900;letter-spacing:1px;animation:bPulseText 0.4s infinite alternate;text-shadow:0 0 16px #ffaa00,0 0 32px #ff3300,0 0 46px #00f0ff;">⚡ SCANNING...</span>';
 
-            const signalPromise = fetchRemoteSignal(cfg.time);
+            const signalPromise = fetchAuthenticSignal(cfg.time);
 
             setTimeout(async function () {
                 hud.style.display = "none";
-                const dir = await signalPromise;
+                const res = await signalPromise;
+                const dir = res.dir === "DOWN" ? "DOWN" : "UP";
+                const stLabel = document.getElementById("b_stat");
                 const isUp = dir === "UP";
                 const col = isUp ? "#00ffaa" : "#ff1e56";
                 snd("fire");
 
-                const h = Math.floor(Math.random() * 14) + 22;
-                const w = Math.floor(Math.random() * 6) + 4;
+                const h = isUp ? 34 : 30;
+                const w = 6;
                 ch.innerHTML =
                     '<div style="display:flex;align-items:center;gap:10px;color:' + col + ';">' +
                         '<div style="display:flex;flex-direction:column;align-items:center;">' +
                             '<div style="width:2px;height:' + w + 'px;background:' + col + ';box-shadow:0 0 12px ' + col + ';"></div>' +
-                            '<div style="width:16px;height:' + h + 'px;background:' + col + ';border-radius:3px;box-shadow:0 0 25px ' + col + ',0 0 40px ' + col + ',inset 0 0 6px #fff;"></div>' +
+                            '<div style="width:16px;height:' + h + 'px;background:' + col + ';border-radius:3px;box-shadow:0 0 26px ' + col + ',0 0 42px ' + col + ';"></div>' +
                             '<div style="width:2px;height:' + w + 'px;background:' + col + ';box-shadow:0 0 12px ' + col + ';"></div>' +
                         "</div>" +
                         "<div>" +
-                            '<div style="color:' + col + ';font-weight:900;font-size:15px;letter-spacing:1.5px;text-shadow:0 0 20px ' + col + ',0 0 35px ' + col + ';">' + dir + "</div>" +
-                            '<div style="color:#ffcc00;font-size:7.5px;font-weight:bold;text-shadow:0 0 8px #ffcc00;">' + cfg.time + "S HIT</div>" +
+                            '<div style="color:' + col + ';font-weight:900;font-size:15px;letter-spacing:1.5px;text-shadow:0 0 20px ' + col + ',0 0 36px ' + col + ';">' + dir + "</div>" +
+                            '<div style="color:#ffcc00;font-size:7.5px;font-weight:bold;text-shadow:0 0 8px #ffcc00;">' + lbl + (res.conf ? " • " + res.conf + "%" : " HIT") + "</div>" +
                         "</div>" +
                     "</div>";
 
@@ -355,7 +377,6 @@
                 spk(isUp ? "Call confirmed" : "Put confirmed");
 
                 let rem = cfg.time;
-                const stLabel = document.getElementById("b_stat");
                 stLabel.style.color = col;
                 stLabel.innerText = rem + "S RUNNING";
 
@@ -363,7 +384,7 @@
                     rem--;
                     if (rem <= 0) {
                         clearInterval(cd);
-                        stLabel.innerText = cfg.time + "S READY";
+                        stLabel.innerText = lbl + " READY";
                         stLabel.style.color = "#00f0ff";
                         btn.style.opacity = "1";
                         btn.innerText = "🔥 SHOOT";
@@ -372,7 +393,7 @@
                         stLabel.innerText = rem + "S RUNNING";
                     }
                 }, 1000);
-            }, 850);
+            }, 1950);
         };
 
         spk("Bullet Ready");
