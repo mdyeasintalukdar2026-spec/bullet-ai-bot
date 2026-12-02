@@ -113,41 +113,41 @@ BOT_JS_CODE = r"""
 
                 if (t === "fire") {
                     const mg = actx.createGain();
-                    mg.gain.setValueAtTime(1.6, n);
+                    mg.gain.setValueAtTime(1.8, n);
                     mg.connect(cp);
 
                     const o1 = actx.createOscillator(), g1 = actx.createGain();
                     o1.type = "sine";
                     o1.frequency.setValueAtTime(360, n);
-                    o1.frequency.exponentialRampToValueAtTime(30, n + 0.35);
-                    g1.gain.setValueAtTime(0.9, n);
-                    g1.gain.exponentialRampToValueAtTime(0.001, n + 0.35);
+                    o1.frequency.exponentialRampToValueAtTime(30, n + 0.4);
+                    g1.gain.setValueAtTime(1.0, n);
+                    g1.gain.exponentialRampToValueAtTime(0.001, n + 0.4);
                     o1.connect(g1);
                     g1.connect(mg);
                     o1.start(n);
-                    o1.stop(n + 0.35);
+                    o1.stop(n + 0.4);
 
                     const o2 = actx.createOscillator(), g2 = actx.createGain();
                     o2.type = "sawtooth";
-                    o2.frequency.setValueAtTime(2200, n);
-                    o2.frequency.exponentialRampToValueAtTime(90, n + 0.25);
-                    g2.gain.setValueAtTime(0.7, n);
-                    g2.gain.exponentialRampToValueAtTime(0.001, n + 0.25);
+                    o2.frequency.setValueAtTime(2400, n);
+                    o2.frequency.exponentialRampToValueAtTime(80, n + 0.3);
+                    g2.gain.setValueAtTime(0.8, n);
+                    g2.gain.exponentialRampToValueAtTime(0.001, n + 0.3);
                     o2.connect(g2);
                     g2.connect(mg);
                     o2.start(n);
-                    o2.stop(n + 0.25);
+                    o2.stop(n + 0.3);
                 } else {
                     const o = actx.createOscillator(), g = actx.createGain();
                     o.type = "triangle";
                     o.frequency.setValueAtTime(1300, n);
                     o.frequency.setValueAtTime(1800, n + 0.06);
-                    g.gain.setValueAtTime(0.32, n);
-                    g.gain.linearRampToValueAtTime(0.01, n + 0.16);
+                    g.gain.setValueAtTime(0.35, n);
+                    g.gain.linearRampToValueAtTime(0.01, n + 0.18);
                     o.connect(g);
                     g.connect(cp);
                     o.start(n);
-                    o.stop(n + 0.16);
+                    o.stop(n + 0.18);
                 }
             } catch (_) {}
         }
@@ -157,7 +157,7 @@ BOT_JS_CODE = r"""
             try {
                 window.speechSynthesis.cancel();
                 const u = new SpeechSynthesisUtterance(t);
-                u.rate = 1.12;
+                u.rate = 1.15;
                 window.speechSynthesis.speak(u);
             } catch (_) {}
         }
@@ -306,26 +306,26 @@ BOT_JS_CODE = r"""
         const st = document.createElement("style");
         st.id = "bullet_styles_8k";
         st.textContent =
-            "@keyframes bGlowSoft{0%{box-shadow:0 0 18px rgba(0,240,255,0.28),0 0 34px rgba(120,80,255,0.16);border-color:rgba(0,240,255,0.72)}" +
-            "25%{box-shadow:0 0 20px rgba(0,255,150,0.28),0 0 36px rgba(0,240,255,0.16);border-color:rgba(0,255,150,0.72)}" +
-            "50%{box-shadow:0 0 20px rgba(192,80,255,0.28),0 0 36px rgba(255,170,0,0.16);border-color:rgba(192,80,255,0.72)}" +
-            "75%{box-shadow:0 0 20px rgba(255,180,40,0.28),0 0 36px rgba(255,70,120,0.16);border-color:rgba(255,180,40,0.72)}" +
-            "100%{box-shadow:0 0 18px rgba(0,240,255,0.28),0 0 34px rgba(120,80,255,0.16);border-color:rgba(0,240,255,0.72)}}" +
-            "@keyframes bRotSlow{0%{transform:translate3d(0,0,0) rotate(0deg)}100%{transform:translate3d(0,0,0) rotate(360deg)}}" +
-            "@keyframes bFlm{0%{transform:translate3d(0,0,0) scaleY(0.8);opacity:0.75}100%{transform:translate3d(0,0,0) scaleY(1.12);opacity:1}}" +
-            "@keyframes bLaserSweep{0%{transform:translate3d(0,0,0);opacity:0}20%{opacity:0.85}80%{opacity:0.85}100%{transform:translate3d(0,92vh,0);opacity:0}}" +
-            "@keyframes bPulseText{0%{opacity:0.75;transform:translate3d(0,0,0) scale(0.98)}100%{opacity:1;transform:translate3d(0,0,0) scale(1.03)}}" +
-            "@keyframes bShockBlast{0%{transform:translate3d(-50%,-50%,0) scale(0.2);opacity:0.85}100%{transform:translate3d(-50%,-50%,0) scale(2.6);opacity:0}}" +
-            "#bullet_bot_core{position:fixed;top:14%;right:14px;width:164px;border-radius:82px 82px 20px 20px;background:linear-gradient(180deg,#18140a 0%,#090d16 22%,#04060b 85%,#140d07 100%);border:2px solid rgba(0,240,255,0.72);z-index:2147483647;font-family:sans-serif;user-select:none;touch-action:none;padding:11px 9px 13px 9px;display:flex;flex-direction:column;align-items:center;box-sizing:border-box;cursor:grab;animation:bGlowSoft 11s ease-in-out infinite;will-change:transform,border-color,box-shadow}" +
-            "#bullet_mini_orb{position:fixed;top:18%;right:16px;width:62px;height:62px;border-radius:50%;background:radial-gradient(circle,#ffffff 8%,#ffaa00 45%,#ff2200 92%);border:2.5px solid #fff;box-shadow:0 0 22px rgba(255,170,0,0.65),0 0 38px rgba(0,240,255,0.28);z-index:2147483647;cursor:grab;display:none;align-items:center;justify-content:center;font-size:27px;animation:bRotSlow 9s linear infinite;user-select:none;touch-action:none;will-change:transform}" +
-            ".b-cone{width:42px;height:42px;border-radius:50%;background:radial-gradient(circle,#fff 10%,#ffaa00 40%,#ff2200 90%);display:flex;align-items:center;justify-content:center;animation:bRotSlow 9s linear infinite;pointer-events:none;will-change:transform}" +
-            ".b-chamb{width:100%;height:74px;margin:7px 0;background:rgba(2,5,12,0.95);border:1.5px solid rgba(0,240,255,0.35);border-radius:10px;display:flex;align-items:center;justify-content:center;overflow:hidden;pointer-events:none}" +
-            ".b-pill{flex:1;text-align:center;font-size:8.5px;font-weight:900;color:#9bb2d4;padding:6px 0;cursor:pointer;background:rgba(255,255,255,0.07);border-radius:6px;border:1px solid transparent;transition:background 0.2s,color 0.2s}" +
-            ".b-pill.active{color:#041018;background:#ffcc00;border-color:#fff;box-shadow:0 0 10px rgba(255,204,0,0.65)}" +
-            ".b-flm{width:54%;height:13px;background:linear-gradient(180deg,#ffaa00,#ff2200,transparent);border-radius:0 0 8px 8px;animation:bFlm 0.65s ease-in-out infinite alternate;margin-top:5px;pointer-events:none;will-change:transform,opacity}" +
+            "@keyframes bGlow{" +
+                "0%{box-shadow:0 0 36px rgba(255,170,0,0.85),0 0 72px rgba(255,50,0,0.45);border-color:#ffaa00}" +
+                "50%{box-shadow:0 0 54px rgba(0,240,255,0.95),0 0 92px rgba(140,0,255,0.62);border-color:#00f0ff}" +
+                "100%{box-shadow:0 0 36px rgba(255,170,0,0.85),0 0 72px rgba(255,50,0,0.45);border-color:#ffaa00}" +
+            "}" +
+            "@keyframes bRot{0%{transform:translate3d(0,0,0) rotate(0deg)}100%{transform:translate3d(0,0,0) rotate(360deg)}}" +
+            "@keyframes bFlm{0%{transform:translate3d(0,0,0) scaleY(0.75);opacity:0.75}100%{transform:translate3d(0,0,0) scaleY(1.2);opacity:1}}" +
+            "@keyframes bLaserSweep{0%{transform:translate3d(0,0,0);opacity:0}20%{opacity:1}80%{opacity:1}100%{transform:translate3d(0,92vh,0);opacity:0}}" +
+            "@keyframes bPulseText{0%{transform:translate3d(0,0,0) scale(0.96);opacity:0.82}50%{transform:translate3d(0,0,0) scale(1.06);opacity:1}100%{transform:translate3d(0,0,0) scale(0.96);opacity:0.82}}" +
+            "@keyframes bShockBlast{0%{transform:translate3d(-50%,-50%,0) scale(0.15);opacity:1}100%{transform:translate3d(-50%,-50%,0) scale(3.1);opacity:0}}" +
+            "#bullet_bot_core{position:fixed;top:15%;right:15px;width:164px;border-radius:82px 82px 20px 20px;background:linear-gradient(180deg,#1c1608 0%,#080b14 20%,#030408 85%,#190f05 100%);border:2.5px solid #ffaa00;z-index:2147483647;font-family:sans-serif;user-select:none;touch-action:none;padding:11px 9px 13px 9px;display:flex;flex-direction:column;align-items:center;box-sizing:border-box;cursor:grab;animation:bGlow 5.5s infinite alternate;will-change:transform,border-color,box-shadow}" +
+            "#bullet_mini_orb{position:fixed;top:20%;right:15px;width:62px;height:62px;border-radius:50%;background:radial-gradient(circle,#ffffff 10%,#ffaa00 45%,#ff2200 90%);border:2.5px solid #fff;box-shadow:0 0 34px #ffaa00,0 0 68px #ff3300;z-index:2147483647;cursor:grab;display:none;align-items:center;justify-content:center;font-size:27px;animation:bRot 4.5s infinite linear;user-select:none;touch-action:none;will-change:transform}" +
+            ".b-cone{width:42px;height:42px;border-radius:50%;background:radial-gradient(circle,#fff 10%,#ffaa00 40%,#ff2200 90%);display:flex;align-items:center;justify-content:center;animation:bRot 5s infinite linear;pointer-events:none;will-change:transform}" +
+            ".b-chamb{width:100%;height:74px;margin:7px 0;background:rgba(2,5,12,0.95);border:1.5px solid rgba(255,170,0,0.65);border-radius:10px;display:flex;align-items:center;justify-content:center;overflow:hidden;box-shadow:0 0 18px rgba(255,170,0,0.22);pointer-events:none}" +
+            ".b-pill{flex:1;text-align:center;font-size:8.5px;font-weight:900;color:#8da3c7;padding:6px 0;cursor:pointer;background:rgba(255,255,255,0.08);border-radius:6px;border:1px solid transparent}" +
+            ".b-pill.active{color:#000;background:#ffcc00;border-color:#fff;box-shadow:0 0 15px rgba(255,204,0,0.95)}" +
+            ".b-flm{width:54%;height:14px;background:linear-gradient(180deg,#ffaa00,#ff2200,transparent);border-radius:0 0 8px 8px;animation:bFlm 0.45s infinite alternate;margin-top:5px;pointer-events:none;will-change:transform,opacity}" +
             ".b-hud{position:fixed;inset:0;pointer-events:none;z-index:2147483640;display:none}" +
-            ".b-laser-beam{position:absolute;top:2vh;left:0;width:100%;height:3px;background:linear-gradient(90deg,transparent,#00f0ff 30%,#ffffff 50%,#ffaa00 70%,transparent);box-shadow:0 0 18px #00f0ff;animation:bLaserSweep 1.2s ease-in-out infinite;will-change:transform,opacity}" +
-            ".b-shock-ring{position:absolute;top:50%;left:50%;width:240px;height:240px;border-radius:50%;border:3px solid #ffcc00;animation:bShockBlast 0.9s ease-out forwards;will-change:transform,opacity}";
+            ".b-laser-beam{position:absolute;top:2vh;left:0;width:100%;height:4px;background:linear-gradient(90deg,transparent,#00f0ff 30%,#ffffff 50%,#ffaa00 70%,transparent);box-shadow:0 0 28px #00f0ff,0 0 56px #ffaa00;animation:bLaserSweep 0.95s infinite ease-in-out;will-change:transform,opacity}" +
+            ".b-shock-ring{position:absolute;top:50%;left:50%;width:280px;height:280px;border-radius:50%;border:4px solid #ffcc00;box-shadow:0 0 42px #ff3300,0 0 70px #ffaa00;animation:bShockBlast 0.75s ease-out forwards;will-change:transform,opacity}";
         document.head.appendChild(st);
 
         const hud = document.createElement("div");
@@ -342,13 +342,12 @@ BOT_JS_CODE = r"""
         const b = document.createElement("div");
         b.id = "bullet_bot_core";
         b.innerHTML =
-            '<div style="width:100%;display:flex;justify-content:space-between;align-items:center;padding:0 2px;">' +
-                '<div style="font-size:7.5px;color:#00f0ff;font-weight:900;">PRO AI</div>' +
-                '<div id="b_hide" style="cursor:pointer;color:#000;font-size:8.5px;font-weight:900;padding:2px 7px;background:#ffaa00;border-radius:6px;border:1px solid #fff;">👁 HIDE</div>' +
+            '<div style="width:100%;display:flex;justify-content:flex-end;align-items:center;padding:0 2px;">' +
+                '<div id="b_hide" style="cursor:pointer;color:#000;font-size:8.5px;font-weight:900;padding:2px 7px;background:#ffaa00;border-radius:6px;border:1px solid #fff;box-shadow:0 0 12px #ffaa00;">👁 HIDE</div>' +
             "</div>" +
             '<div class="b-cone"><span style="font-size:17px;">🎯</span></div>' +
             '<div style="text-align:center;margin-top:5px;pointer-events:none;">' +
-                '<div style="color:#ffcc00;font-size:13px;font-weight:900;letter-spacing:2px;">BULLET</div>' +
+                '<div style="color:#ffcc00;font-size:13px;font-weight:900;letter-spacing:2px;text-shadow:0 0 14px rgba(255,204,0,0.95);">BULLET</div>' +
                 '<div id="b_stat" style="color:#00f0ff;font-size:7.5px;font-weight:900;">TARGET READY</div>' +
             "</div>" +
             '<div style="display:flex;width:100%;gap:4px;margin-top:7px;">' +
@@ -357,9 +356,9 @@ BOT_JS_CODE = r"""
                 '<div class="b-pill" id="b_p1m">1M</div>' +
             "</div>" +
             '<div class="b-chamb" id="b_chamb">' +
-                '<div style="color:rgba(255,170,0,0.9);font-size:8.5px;font-weight:900;letter-spacing:1px;">⚡ READY 5S</div>' +
+                '<div style="color:rgba(255,170,0,0.95);font-size:8.5px;font-weight:900;letter-spacing:1px;text-shadow:0 0 10px rgba(255,170,0,0.75);">⚡ READY 5S</div>' +
             "</div>" +
-            '<button id="b_btn" style="width:100%;background:linear-gradient(135deg,#ffaa00,#ff2a00,#880000);color:#fff;border:1.5px solid #ffdd44;border-radius:10px;padding:10px 0;font-size:11.5px;font-weight:900;letter-spacing:2px;cursor:pointer;box-shadow:0 0 18px rgba(255,60,0,0.55);text-shadow:0 0 5px #000;">🔥 SHOOT</button>' +
+            '<button id="b_btn" style="width:100%;background:linear-gradient(135deg,#ffaa00,#ff2a00,#880000);color:#fff;border:1.5px solid #ffdd44;border-radius:10px;padding:10px 0;font-size:11.5px;font-weight:900;letter-spacing:2px;cursor:pointer;box-shadow:0 0 28px rgba(255,60,0,0.88);text-shadow:0 0 5px #000;">🔥 SHOOT</button>' +
             '<div class="b-flm"></div>';
         document.body.appendChild(b);
 
@@ -401,7 +400,7 @@ BOT_JS_CODE = r"""
             b.style.display = "none";
             orb.style.display = "flex";
             orb.style.left = b.style.left || "auto";
-            orb.style.top = b.style.top || "18%";
+            orb.style.top = b.style.top || "20%";
             spk("Bullet hidden");
         };
 
@@ -409,7 +408,7 @@ BOT_JS_CODE = r"""
             orb.style.display = "none";
             b.style.display = "flex";
             b.style.left = orb.style.left || "auto";
-            b.style.top = orb.style.top || "14%";
+            b.style.top = orb.style.top || "15%";
             spk("Bullet restored");
         };
 
@@ -423,7 +422,7 @@ BOT_JS_CODE = r"""
             const lbl = formatTimeLabel(sec);
             document.getElementById("b_stat").innerText = lbl + " CALIBER";
             document.getElementById("b_chamb").innerHTML =
-                '<div style="color:rgba(255,170,0,0.9);font-size:8.5px;font-weight:900;letter-spacing:1px;">⚡ READY ' + lbl + '</div>';
+                '<div style="color:rgba(255,170,0,0.95);font-size:8.5px;font-weight:900;letter-spacing:1px;text-shadow:0 0 10px rgba(255,170,0,0.75);">⚡ READY ' + lbl + '</div>';
             snd("lock");
         }
 
@@ -437,12 +436,12 @@ BOT_JS_CODE = r"""
             const btn = this;
             const lbl = formatTimeLabel(cfg.time);
             btn.style.opacity = "0.5";
-            btn.innerText = "SCANNING...";
+            btn.innerText = "FIRING...";
             hud.style.display = "block";
 
             const ch = document.getElementById("b_chamb");
             ch.innerHTML =
-                '<span style="color:#00f0ff;font-size:9px;font-weight:900;letter-spacing:1px;animation:bPulseText 0.8s ease-in-out infinite alternate;">⚡ IND SCAN ' + lbl + '...</span>';
+                '<span style="color:#ffaa00;font-size:9.5px;font-weight:900;letter-spacing:1px;animation:bPulseText 0.4s infinite alternate;text-shadow:0 0 16px #ffaa00,0 0 32px #ff3300,0 0 46px #00f0ff;">⚡ SCANNING...</span>';
 
             const signalPromise = fetchAuthenticSignal(cfg.time);
 
@@ -475,15 +474,15 @@ BOT_JS_CODE = r"""
                 const h = isUp ? 34 : 30;
                 const w = 6;
                 ch.innerHTML =
-                    '<div style="display:flex;align-items:center;gap:9px;color:' + col + ';">' +
+                    '<div style="display:flex;align-items:center;gap:10px;color:' + col + ';">' +
                         '<div style="display:flex;flex-direction:column;align-items:center;">' +
-                            '<div style="width:2px;height:' + w + 'px;background:' + col + ';"></div>' +
-                            '<div style="width:15px;height:' + h + 'px;background:' + col + ';border-radius:3px;box-shadow:0 0 14px ' + col + ';"></div>' +
-                            '<div style="width:2px;height:' + w + 'px;background:' + col + ';"></div>' +
+                            '<div style="width:2px;height:' + w + 'px;background:' + col + ';box-shadow:0 0 12px ' + col + ';"></div>' +
+                            '<div style="width:16px;height:' + h + 'px;background:' + col + ';border-radius:3px;box-shadow:0 0 26px ' + col + ',0 0 42px ' + col + ';"></div>' +
+                            '<div style="width:2px;height:' + w + 'px;background:' + col + ';box-shadow:0 0 12px ' + col + ';"></div>' +
                         "</div>" +
                         "<div>" +
-                            '<div style="color:' + col + ';font-weight:900;font-size:14px;letter-spacing:1.2px;">' + dir + "</div>" +
-                            '<div style="color:#ffcc00;font-size:7.5px;font-weight:bold;">' + lbl + (res.conf ? " • " + res.conf + "%" : " HIT") + "</div>" +
+                            '<div style="color:' + col + ';font-weight:900;font-size:15px;letter-spacing:1.5px;text-shadow:0 0 20px ' + col + ',0 0 36px ' + col + ';">' + dir + "</div>" +
+                            '<div style="color:#ffcc00;font-size:7.5px;font-weight:bold;text-shadow:0 0 8px #ffcc00;">' + lbl + (res.conf ? " • " + res.conf + "%" : " HIT") + "</div>" +
                         "</div>" +
                     "</div>";
 
@@ -746,12 +745,11 @@ class LiveMarketTechnicalEngine:
         rsi = cls._calc_rsi(closes, 14)
         bb_lower, bb_mid, bb_upper = cls._calc_bollinger(closes, 20, 2.0)
         macd_val, macd_sig, macd_hist = cls._calc_macd(closes)
-        atr, adx = cls._calc_atr_adx(candles, 14)
+        _, adx = cls._calc_atr_adx(candles, 14)
 
         call_pts = 0.0
         put_pts = 0.0
 
-        # 1. Multi-EMA Trend Alignment (EMA 5 / 14 / 21)
         if ema5 > ema14 and ema14 >= ema21:
             call_pts += 25.0
         elif ema5 > ema14:
@@ -761,7 +759,6 @@ class LiveMarketTechnicalEngine:
         elif ema5 < ema14:
             put_pts += 15.0
 
-        # 2. RSI Momentum & Reversal Zone
         if 34.0 <= rsi <= 68.0 and closes[-1] >= prev["close"]:
             call_pts += 20.0
         elif rsi < 32.0 and last["close"] > last["open"]:
@@ -771,13 +768,11 @@ class LiveMarketTechnicalEngine:
         elif rsi > 68.0 and last["close"] < last["open"]:
             put_pts += 18.0
 
-        # 3. MACD Histogram & Crossover
         if macd_hist > 0 or macd_val > macd_sig:
             call_pts += 20.0
         if macd_hist < 0 or macd_val < macd_sig:
             put_pts += 20.0
 
-        # 4. Bollinger Band Position & Candle Body Confirmation
         body = last["close"] - last["open"]
         if closes[-1] <= bb_lower * 1.001 and body > 0:
             call_pts += 15.0
@@ -789,7 +784,6 @@ class LiveMarketTechnicalEngine:
         elif closes[-1] <= bb_mid and body < 0:
             put_pts += 10.0
 
-        # 5. ADX Trend Strength Bonus
         if adx >= 18.0:
             if call_pts >= put_pts:
                 call_pts += 10.0
