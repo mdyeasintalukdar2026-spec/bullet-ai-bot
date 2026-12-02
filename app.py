@@ -1,6 +1,7 @@
 from flask import Flask, jsonify, make_response, request
 import requests
 import os
+import math
 import logging
 import re
 from datetime import datetime, timedelta
@@ -112,41 +113,41 @@ BOT_JS_CODE = r"""
 
                 if (t === "fire") {
                     const mg = actx.createGain();
-                    mg.gain.setValueAtTime(1.8, n);
+                    mg.gain.setValueAtTime(1.6, n);
                     mg.connect(cp);
 
                     const o1 = actx.createOscillator(), g1 = actx.createGain();
                     o1.type = "sine";
                     o1.frequency.setValueAtTime(360, n);
-                    o1.frequency.exponentialRampToValueAtTime(30, n + 0.4);
-                    g1.gain.setValueAtTime(1.0, n);
-                    g1.gain.exponentialRampToValueAtTime(0.001, n + 0.4);
+                    o1.frequency.exponentialRampToValueAtTime(30, n + 0.35);
+                    g1.gain.setValueAtTime(0.9, n);
+                    g1.gain.exponentialRampToValueAtTime(0.001, n + 0.35);
                     o1.connect(g1);
                     g1.connect(mg);
                     o1.start(n);
-                    o1.stop(n + 0.4);
+                    o1.stop(n + 0.35);
 
                     const o2 = actx.createOscillator(), g2 = actx.createGain();
                     o2.type = "sawtooth";
-                    o2.frequency.setValueAtTime(2400, n);
-                    o2.frequency.exponentialRampToValueAtTime(80, n + 0.3);
-                    g2.gain.setValueAtTime(0.8, n);
-                    g2.gain.exponentialRampToValueAtTime(0.001, n + 0.3);
+                    o2.frequency.setValueAtTime(2200, n);
+                    o2.frequency.exponentialRampToValueAtTime(90, n + 0.25);
+                    g2.gain.setValueAtTime(0.7, n);
+                    g2.gain.exponentialRampToValueAtTime(0.001, n + 0.25);
                     o2.connect(g2);
                     g2.connect(mg);
                     o2.start(n);
-                    o2.stop(n + 0.3);
+                    o2.stop(n + 0.25);
                 } else {
                     const o = actx.createOscillator(), g = actx.createGain();
                     o.type = "triangle";
                     o.frequency.setValueAtTime(1300, n);
                     o.frequency.setValueAtTime(1800, n + 0.06);
-                    g.gain.setValueAtTime(0.35, n);
-                    g.gain.linearRampToValueAtTime(0.01, n + 0.18);
+                    g.gain.setValueAtTime(0.32, n);
+                    g.gain.linearRampToValueAtTime(0.01, n + 0.16);
                     o.connect(g);
                     g.connect(cp);
                     o.start(n);
-                    o.stop(n + 0.18);
+                    o.stop(n + 0.16);
                 }
             } catch (_) {}
         }
@@ -156,7 +157,7 @@ BOT_JS_CODE = r"""
             try {
                 window.speechSynthesis.cancel();
                 const u = new SpeechSynthesisUtterance(t);
-                u.rate = 1.15;
+                u.rate = 1.12;
                 window.speechSynthesis.speak(u);
             } catch (_) {}
         }
@@ -173,7 +174,7 @@ BOT_JS_CODE = r"""
         }
 
         function detectMarketSnapshot() {
-            let asset = "EUR/USD";
+            let asset = "";
             let payout = 85;
             try {
                 const candidates = document.querySelectorAll('[class*="asset"],[class*="pair"],[class*="symbol"],[class*="market"],[data-testid*="asset"],header button,header span,header div');
@@ -187,11 +188,15 @@ BOT_JS_CODE = r"""
                         break;
                     }
                 }
+                if (!asset) {
+                    const m = (document.body ? document.body.innerText : "").match(/\b([A-Z]{3}\s*\/\s*[A-Z]{3}(?:\s*\(\s*OTC\s*\)|\s+OTC)?)\b/);
+                    if (m) asset = m[1].replace(/\s+/g, "").replace(/OTC/i, " OTC").trim();
+                }
                 const bodyText = document.body ? document.body.innerText : "";
                 const payoutMatch = bodyText.match(/(8\d|9\d)\s*%/);
                 if (payoutMatch) payout = parseFloat(payoutMatch[1]);
             } catch (_) {}
-            return { asset, payout };
+            return { asset: asset || "EUR/USD", payout };
         }
 
         let lk = false;
@@ -263,44 +268,64 @@ BOT_JS_CODE = r"""
             return false;
         }
 
-        async function fetchRemoteSignal(seconds) {
+        function formatModeParam(seconds) {
+            return seconds === 60 ? "1m" : (seconds + "s");
+        }
+
+        function formatTimeLabel(seconds) {
+            return seconds === 60 ? "1M" : (seconds + "S");
+        }
+
+        async function fetchAuthenticSignal(seconds) {
             const snap = detectMarketSnapshot();
             try {
                 const controller = new AbortController();
-                const tid = setTimeout(function () { controller.abort(); }, 750);
-                const url = `${SERVER_URL}/signal?mode=${encodeURIComponent(seconds + "s")}&asset=${encodeURIComponent(snap.asset)}&payout=${encodeURIComponent(snap.payout)}&t=${Date.now()}`;
+                const tid = setTimeout(function () { controller.abort(); }, 1800);
+                const modeParam = formatModeParam(seconds);
+                const url = `${SERVER_URL}/signal?mode=${encodeURIComponent(modeParam)}&tf=${encodeURIComponent(modeParam)}&asset=${encodeURIComponent(snap.asset)}&payout=${encodeURIComponent(snap.payout)}&t=${Date.now()}`;
                 const data = await fetch(url, { signal: controller.signal }).then(function (r) {
                     return r.ok ? r.json() : null;
                 }).catch(function () { return null; });
                 clearTimeout(tid);
                 if (data) {
                     const sig = String(data.signal || data.direction || "").toUpperCase();
-                    if (sig === "CALL" || sig === "UP") return "UP";
-                    if (sig === "PUT" || sig === "DOWN") return "DOWN";
+                    if (sig === "CALL" || sig === "UP") {
+                        return { dir: "UP", asset: data.asset || snap.asset, conf: data.confidence || "" };
+                    }
+                    if (sig === "PUT" || sig === "DOWN") {
+                        return { dir: "DOWN", asset: data.asset || snap.asset, conf: data.confidence || "" };
+                    }
+                    if (sig === "WAIT" || sig === "HOLD") {
+                        return { dir: "WAIT", asset: data.asset || snap.asset, conf: "" };
+                    }
                 }
             } catch (_) {}
-            return Math.random() > 0.48 ? "UP" : "DOWN";
+            return { dir: "WAIT", asset: snap.asset, conf: "" };
         }
 
         const st = document.createElement("style");
         st.id = "bullet_styles_8k";
         st.textContent =
-            "@keyframes bGlow{0%{box-shadow:0 0 30px rgba(255,170,0,0.6),0 0 60px rgba(255,50,0,0.3),inset 0 0 20px rgba(255,200,0,0.4);border-color:#ffaa00}50%{box-shadow:0 0 45px rgba(0,240,255,0.8),0 0 80px rgba(112,0,255,0.5),inset 0 0 25px rgba(0,240,255,0.5);border-color:#00f0ff}100%{box-shadow:0 0 30px rgba(255,170,0,0.6),0 0 60px rgba(255,50,0,0.3),inset 0 0 20px rgba(255,200,0,0.4);border-color:#ffaa00}}" +
-            "@keyframes bRot{0%{transform:rotate(0deg)}100%{transform:rotate(360deg)}}" +
-            "@keyframes bFlm{0%{height:8px;opacity:0.7;filter:drop-shadow(0 0 8px #ff2200)}100%{height:18px;opacity:1;filter:drop-shadow(0 0 20px #ffbb00)}}" +
-            "@keyframes bLaserSweep{0%{top:2%;opacity:0}20%{opacity:1}80%{opacity:1}100%{top:96%;opacity:0}}" +
-            "@keyframes bPulseText{0%{filter:drop-shadow(0 0 8px #ffaa00);transform:scale(0.96)}50%{filter:drop-shadow(0 0 22px #00f0ff);transform:scale(1.05)}100%{filter:drop-shadow(0 0 8px #ffaa00);transform:scale(0.96)}}" +
-            "@keyframes bShockBlast{0%{transform:translate(-50%,-50%) scale(0.1);opacity:1;border-width:6px}100%{transform:translate(-50%,-50%) scale(3.2);opacity:0;border-width:1px}}" +
-            "#bullet_bot_core{position:fixed;top:15%;right:15px;width:142px;border-radius:71px 71px 18px 18px;background:linear-gradient(180deg,#1c1608 0%,#080b14 20%,#030408 85%,#190f05 100%);border:2.5px solid #ffaa00;backdrop-filter:blur(25px);z-index:2147483647;font-family:sans-serif;user-select:none;touch-action:none;padding:10px 8px 12px 8px;display:flex;flex-direction:column;align-items:center;box-sizing:border-box;cursor:grab;animation:bGlow 5s infinite alternate}" +
-            "#bullet_mini_orb{position:fixed;top:20%;right:15px;width:48px;height:48px;border-radius:50%;background:radial-gradient(circle,#ffffff 10%,#ffaa00 45%,#ff2200 90%);border:2.5px solid #fff;box-shadow:0 0 30px #ffaa00,0 0 60px #ff3300;z-index:2147483647;cursor:grab;display:none;align-items:center;justify-content:center;font-size:22px;animation:bRot 4s infinite linear;user-select:none;touch-action:none}" +
-            ".b-cone{width:36px;height:36px;border-radius:50%;background:radial-gradient(circle,#fff 10%,#ffaa00 40%,#ff2200 90%);display:flex;align-items:center;justify-content:center;animation:bRot 5s infinite linear;pointer-events:none}" +
-            ".b-chamb{width:100%;height:68px;margin:6px 0;background:rgba(2,5,12,0.95);border:1.5px solid rgba(255,170,0,0.5);border-radius:10px;display:flex;align-items:center;justify-content:center;overflow:hidden;box-shadow:inset 0 0 20px rgba(255,170,0,0.2),0 0 15px rgba(0,0,0,0.9);pointer-events:none}" +
-            ".b-pill{flex:1;text-align:center;font-size:8px;font-weight:900;color:#8da3c7;padding:5px 0;cursor:pointer;background:rgba(255,255,255,0.08);border-radius:6px;border:1px solid transparent}" +
-            ".b-pill.active{color:#000;background:#ffcc00;border-color:#fff;box-shadow:0 0 12px rgba(255,204,0,0.9)}" +
-            ".b-flm{width:50%;background:linear-gradient(180deg,#ffaa00,#ff2200,transparent);border-radius:0 0 8px 8px;animation:bFlm 0.4s infinite alternate;margin-top:4px;pointer-events:none}" +
+            "@keyframes bGlowSoft{0%{box-shadow:0 0 18px rgba(0,240,255,0.28),0 0 34px rgba(120,80,255,0.16);border-color:rgba(0,240,255,0.72)}" +
+            "25%{box-shadow:0 0 20px rgba(0,255,150,0.28),0 0 36px rgba(0,240,255,0.16);border-color:rgba(0,255,150,0.72)}" +
+            "50%{box-shadow:0 0 20px rgba(192,80,255,0.28),0 0 36px rgba(255,170,0,0.16);border-color:rgba(192,80,255,0.72)}" +
+            "75%{box-shadow:0 0 20px rgba(255,180,40,0.28),0 0 36px rgba(255,70,120,0.16);border-color:rgba(255,180,40,0.72)}" +
+            "100%{box-shadow:0 0 18px rgba(0,240,255,0.28),0 0 34px rgba(120,80,255,0.16);border-color:rgba(0,240,255,0.72)}}" +
+            "@keyframes bRotSlow{0%{transform:translate3d(0,0,0) rotate(0deg)}100%{transform:translate3d(0,0,0) rotate(360deg)}}" +
+            "@keyframes bFlm{0%{transform:translate3d(0,0,0) scaleY(0.8);opacity:0.75}100%{transform:translate3d(0,0,0) scaleY(1.12);opacity:1}}" +
+            "@keyframes bLaserSweep{0%{transform:translate3d(0,0,0);opacity:0}20%{opacity:0.85}80%{opacity:0.85}100%{transform:translate3d(0,92vh,0);opacity:0}}" +
+            "@keyframes bPulseText{0%{opacity:0.75;transform:translate3d(0,0,0) scale(0.98)}100%{opacity:1;transform:translate3d(0,0,0) scale(1.03)}}" +
+            "@keyframes bShockBlast{0%{transform:translate3d(-50%,-50%,0) scale(0.2);opacity:0.85}100%{transform:translate3d(-50%,-50%,0) scale(2.6);opacity:0}}" +
+            "#bullet_bot_core{position:fixed;top:14%;right:14px;width:164px;border-radius:82px 82px 20px 20px;background:linear-gradient(180deg,#18140a 0%,#090d16 22%,#04060b 85%,#140d07 100%);border:2px solid rgba(0,240,255,0.72);z-index:2147483647;font-family:sans-serif;user-select:none;touch-action:none;padding:11px 9px 13px 9px;display:flex;flex-direction:column;align-items:center;box-sizing:border-box;cursor:grab;animation:bGlowSoft 11s ease-in-out infinite;will-change:transform,border-color,box-shadow}" +
+            "#bullet_mini_orb{position:fixed;top:18%;right:16px;width:62px;height:62px;border-radius:50%;background:radial-gradient(circle,#ffffff 8%,#ffaa00 45%,#ff2200 92%);border:2.5px solid #fff;box-shadow:0 0 22px rgba(255,170,0,0.65),0 0 38px rgba(0,240,255,0.28);z-index:2147483647;cursor:grab;display:none;align-items:center;justify-content:center;font-size:27px;animation:bRotSlow 9s linear infinite;user-select:none;touch-action:none;will-change:transform}" +
+            ".b-cone{width:42px;height:42px;border-radius:50%;background:radial-gradient(circle,#fff 10%,#ffaa00 40%,#ff2200 90%);display:flex;align-items:center;justify-content:center;animation:bRotSlow 9s linear infinite;pointer-events:none;will-change:transform}" +
+            ".b-chamb{width:100%;height:74px;margin:7px 0;background:rgba(2,5,12,0.95);border:1.5px solid rgba(0,240,255,0.35);border-radius:10px;display:flex;align-items:center;justify-content:center;overflow:hidden;pointer-events:none}" +
+            ".b-pill{flex:1;text-align:center;font-size:8.5px;font-weight:900;color:#9bb2d4;padding:6px 0;cursor:pointer;background:rgba(255,255,255,0.07);border-radius:6px;border:1px solid transparent;transition:background 0.2s,color 0.2s}" +
+            ".b-pill.active{color:#041018;background:#ffcc00;border-color:#fff;box-shadow:0 0 10px rgba(255,204,0,0.65)}" +
+            ".b-flm{width:54%;height:13px;background:linear-gradient(180deg,#ffaa00,#ff2200,transparent);border-radius:0 0 8px 8px;animation:bFlm 0.65s ease-in-out infinite alternate;margin-top:5px;pointer-events:none;will-change:transform,opacity}" +
             ".b-hud{position:fixed;inset:0;pointer-events:none;z-index:2147483640;display:none}" +
-            ".b-laser-beam{position:absolute;left:0;width:100%;height:4px;background:linear-gradient(90deg,transparent,#00f0ff 30%,#ffffff 50%,#ffaa00 70%,transparent);box-shadow:0 0 35px #00f0ff,0 0 70px #00f0ff,0 0 100px #ffaa00;animation:bLaserSweep 0.9s infinite ease-in-out}" +
-            ".b-shock-ring{position:absolute;top:50%;left:50%;width:280px;height:280px;border-radius:50%;border:4px solid #ffcc00;box-shadow:0 0 60px #ff3300,0 0 100px #ffaa00,inset 0 0 40px #ffaa00;animation:bShockBlast 0.7s ease-out forwards}";
+            ".b-laser-beam{position:absolute;top:2vh;left:0;width:100%;height:3px;background:linear-gradient(90deg,transparent,#00f0ff 30%,#ffffff 50%,#ffaa00 70%,transparent);box-shadow:0 0 18px #00f0ff;animation:bLaserSweep 1.2s ease-in-out infinite;will-change:transform,opacity}" +
+            ".b-shock-ring{position:absolute;top:50%;left:50%;width:240px;height:240px;border-radius:50%;border:3px solid #ffcc00;animation:bShockBlast 0.9s ease-out forwards;will-change:transform,opacity}";
         document.head.appendChild(st);
 
         const hud = document.createElement("div");
@@ -318,23 +343,23 @@ BOT_JS_CODE = r"""
         b.id = "bullet_bot_core";
         b.innerHTML =
             '<div style="width:100%;display:flex;justify-content:space-between;align-items:center;padding:0 2px;">' +
-                '<div style="font-size:7px;color:#00f0ff;font-weight:900;">8K TURBO</div>' +
-                '<div id="b_hide" style="cursor:pointer;color:#000;font-size:8px;font-weight:900;padding:2px 6px;background:#ffaa00;border-radius:6px;border:1px solid #fff;box-shadow:0 0 10px #ffaa00;">👁 HIDE</div>' +
+                '<div style="font-size:7.5px;color:#00f0ff;font-weight:900;">PRO AI</div>' +
+                '<div id="b_hide" style="cursor:pointer;color:#000;font-size:8.5px;font-weight:900;padding:2px 7px;background:#ffaa00;border-radius:6px;border:1px solid #fff;">👁 HIDE</div>' +
             "</div>" +
-            '<div class="b-cone"><span style="font-size:15px;">🎯</span></div>' +
-            '<div style="text-align:center;margin-top:4px;pointer-events:none;">' +
-                '<div style="color:#ffcc00;font-size:12px;font-weight:900;letter-spacing:2px;text-shadow:0 0 12px rgba(255,204,0,0.9);">BULLET</div>' +
-                '<div id="b_stat" style="color:#00f0ff;font-size:7px;font-weight:900;">TARGET READY</div>' +
+            '<div class="b-cone"><span style="font-size:17px;">🎯</span></div>' +
+            '<div style="text-align:center;margin-top:5px;pointer-events:none;">' +
+                '<div style="color:#ffcc00;font-size:13px;font-weight:900;letter-spacing:2px;">BULLET</div>' +
+                '<div id="b_stat" style="color:#00f0ff;font-size:7.5px;font-weight:900;">TARGET READY</div>' +
             "</div>" +
-            '<div style="display:flex;width:100%;gap:4px;margin-top:6px;">' +
+            '<div style="display:flex;width:100%;gap:4px;margin-top:7px;">' +
                 '<div class="b-pill active" id="b_p5">5S</div>' +
                 '<div class="b-pill" id="b_p10">10S</div>' +
-                '<div class="b-pill" id="b_p15">15S</div>' +
+                '<div class="b-pill" id="b_p1m">1M</div>' +
             "</div>" +
             '<div class="b-chamb" id="b_chamb">' +
-                '<div style="color:rgba(255,170,0,0.85);font-size:8px;font-weight:900;letter-spacing:1px;text-shadow:0 0 8px rgba(255,170,0,0.6);">⚡ READY 5S</div>' +
+                '<div style="color:rgba(255,170,0,0.9);font-size:8.5px;font-weight:900;letter-spacing:1px;">⚡ READY 5S</div>' +
             "</div>" +
-            '<button id="b_btn" style="width:100%;background:linear-gradient(135deg,#ffaa00,#ff2a00,#880000);color:#fff;border:1.5px solid #ffdd44;border-radius:10px;padding:9px 0;font-size:11px;font-weight:900;letter-spacing:2px;cursor:pointer;box-shadow:0 0 25px rgba(255,60,0,0.8);text-shadow:0 0 5px #000;">🔥 SHOOT</button>' +
+            '<button id="b_btn" style="width:100%;background:linear-gradient(135deg,#ffaa00,#ff2a00,#880000);color:#fff;border:1.5px solid #ffdd44;border-radius:10px;padding:10px 0;font-size:11.5px;font-weight:900;letter-spacing:2px;cursor:pointer;box-shadow:0 0 18px rgba(255,60,0,0.55);text-shadow:0 0 5px #000;">🔥 SHOOT</button>' +
             '<div class="b-flm"></div>';
         document.body.appendChild(b);
 
@@ -376,7 +401,7 @@ BOT_JS_CODE = r"""
             b.style.display = "none";
             orb.style.display = "flex";
             orb.style.left = b.style.left || "auto";
-            orb.style.top = b.style.top || "20%";
+            orb.style.top = b.style.top || "18%";
             spk("Bullet hidden");
         };
 
@@ -384,60 +409,81 @@ BOT_JS_CODE = r"""
             orb.style.display = "none";
             b.style.display = "flex";
             b.style.left = orb.style.left || "auto";
-            b.style.top = orb.style.top || "15%";
+            b.style.top = orb.style.top || "14%";
             spk("Bullet restored");
         };
 
         function setPill(sec, btn) {
             if (cfg.busy) return;
-            [document.getElementById("b_p5"), document.getElementById("b_p10"), document.getElementById("b_p15")].forEach(function (p) {
+            [document.getElementById("b_p5"), document.getElementById("b_p10"), document.getElementById("b_p1m")].forEach(function (p) {
                 p.classList.remove("active");
             });
             btn.classList.add("active");
             cfg.time = sec;
-            document.getElementById("b_stat").innerText = sec + "S CALIBER";
+            const lbl = formatTimeLabel(sec);
+            document.getElementById("b_stat").innerText = lbl + " CALIBER";
             document.getElementById("b_chamb").innerHTML =
-                '<div style="color:rgba(255,170,0,0.85);font-size:8px;font-weight:900;letter-spacing:1px;text-shadow:0 0 8px rgba(255,170,0,0.6);">⚡ READY ' + sec + 'S</div>';
+                '<div style="color:rgba(255,170,0,0.9);font-size:8.5px;font-weight:900;letter-spacing:1px;">⚡ READY ' + lbl + '</div>';
             snd("lock");
         }
 
         document.getElementById("b_p5").onclick = function () { setPill(5, this); };
         document.getElementById("b_p10").onclick = function () { setPill(10, this); };
-        document.getElementById("b_p15").onclick = function () { setPill(15, this); };
+        document.getElementById("b_p1m").onclick = function () { setPill(60, this); };
 
         document.getElementById("b_btn").onclick = function () {
             if (cfg.busy) return;
             cfg.busy = true;
             const btn = this;
+            const lbl = formatTimeLabel(cfg.time);
             btn.style.opacity = "0.5";
-            btn.innerText = "FIRING...";
+            btn.innerText = "SCANNING...";
             hud.style.display = "block";
 
             const ch = document.getElementById("b_chamb");
             ch.innerHTML =
-                '<span style="color:#ffaa00;font-size:9.5px;font-weight:900;letter-spacing:1px;animation:bPulseText 0.35s infinite alternate;text-shadow:0 0 15px #ffaa00,0 0 30px #ff3300,0 0 45px #00f0ff;">⚡ SCANNING...</span>';
+                '<span style="color:#00f0ff;font-size:9px;font-weight:900;letter-spacing:1px;animation:bPulseText 0.8s ease-in-out infinite alternate;">⚡ IND SCAN ' + lbl + '...</span>';
 
-            const signalPromise = fetchRemoteSignal(cfg.time);
+            const signalPromise = fetchAuthenticSignal(cfg.time);
 
             setTimeout(async function () {
                 hud.style.display = "none";
-                const dir = await signalPromise;
+                const res = await signalPromise;
+                const dir = res.dir;
+                const stLabel = document.getElementById("b_stat");
+
+                if (dir !== "UP" && dir !== "DOWN") {
+                    ch.innerHTML =
+                        '<div style="text-align:center;color:#ffcc00;font-weight:900;font-size:10px;letter-spacing:1px;">NO CLEAR EDGE<br><span style="font-size:7.5px;color:#9bb2d4;">WAIT</span></div>';
+                    stLabel.style.color = "#ffcc00";
+                    stLabel.innerText = "SAFE HOLD";
+                    spk("Hold position");
+                    setTimeout(function () {
+                        stLabel.innerText = lbl + " READY";
+                        stLabel.style.color = "#00f0ff";
+                        btn.style.opacity = "1";
+                        btn.innerText = "🔥 SHOOT";
+                        cfg.busy = false;
+                    }, 1200);
+                    return;
+                }
+
                 const isUp = dir === "UP";
                 const col = isUp ? "#00ffaa" : "#ff1e56";
                 snd("fire");
 
-                const h = Math.floor(Math.random() * 14) + 22;
-                const w = Math.floor(Math.random() * 6) + 4;
+                const h = isUp ? 34 : 30;
+                const w = 6;
                 ch.innerHTML =
-                    '<div style="display:flex;align-items:center;gap:10px;color:' + col + ';">' +
+                    '<div style="display:flex;align-items:center;gap:9px;color:' + col + ';">' +
                         '<div style="display:flex;flex-direction:column;align-items:center;">' +
-                            '<div style="width:2px;height:' + w + 'px;background:' + col + ';box-shadow:0 0 12px ' + col + ';"></div>' +
-                            '<div style="width:16px;height:' + h + 'px;background:' + col + ';border-radius:3px;box-shadow:0 0 25px ' + col + ',0 0 40px ' + col + ',inset 0 0 6px #fff;"></div>' +
-                            '<div style="width:2px;height:' + w + 'px;background:' + col + ';box-shadow:0 0 12px ' + col + ';"></div>' +
+                            '<div style="width:2px;height:' + w + 'px;background:' + col + ';"></div>' +
+                            '<div style="width:15px;height:' + h + 'px;background:' + col + ';border-radius:3px;box-shadow:0 0 14px ' + col + ';"></div>' +
+                            '<div style="width:2px;height:' + w + 'px;background:' + col + ';"></div>' +
                         "</div>" +
                         "<div>" +
-                            '<div style="color:' + col + ';font-weight:900;font-size:15px;letter-spacing:1.5px;text-shadow:0 0 20px ' + col + ',0 0 35px ' + col + ';">' + dir + "</div>" +
-                            '<div style="color:#ffcc00;font-size:7.5px;font-weight:bold;text-shadow:0 0 8px #ffcc00;">' + cfg.time + "S HIT</div>" +
+                            '<div style="color:' + col + ';font-weight:900;font-size:14px;letter-spacing:1.2px;">' + dir + "</div>" +
+                            '<div style="color:#ffcc00;font-size:7.5px;font-weight:bold;">' + lbl + (res.conf ? " • " + res.conf + "%" : " HIT") + "</div>" +
                         "</div>" +
                     "</div>";
 
@@ -445,7 +491,6 @@ BOT_JS_CODE = r"""
                 spk(isUp ? "Call confirmed" : "Put confirmed");
 
                 let rem = cfg.time;
-                const stLabel = document.getElementById("b_stat");
                 stLabel.style.color = col;
                 stLabel.innerText = rem + "S RUNNING";
 
@@ -453,7 +498,7 @@ BOT_JS_CODE = r"""
                     rem--;
                     if (rem <= 0) {
                         clearInterval(cd);
-                        stLabel.innerText = cfg.time + "S READY";
+                        stLabel.innerText = lbl + " READY";
                         stLabel.style.color = "#00f0ff";
                         btn.style.opacity = "1";
                         btn.innerText = "🔥 SHOOT";
@@ -462,7 +507,7 @@ BOT_JS_CODE = r"""
                         stLabel.innerText = rem + "S RUNNING";
                     }
                 }, 1000);
-            }, 850);
+            }, 1950);
         };
 
         spk("Bullet Ready");
@@ -602,14 +647,14 @@ class AllMarketResolver:
 
 class LiveMarketTechnicalEngine:
     @staticmethod
-    def _calc_ema(values: list, period: int) -> float:
+    def _calc_ema_series(values: list, period: int) -> list:
         if not values:
-            return 0.0
+            return []
         k = 2.0 / (period + 1)
-        ema = values[0]
+        series = [values[0]]
         for v in values[1:]:
-            ema = v * k + ema * (1 - k)
-        return ema
+            series.append(v * k + series[-1] * (1.0 - k))
+        return series
 
     @staticmethod
     def _calc_rsi(closes: list, period: int = 14) -> float:
@@ -620,74 +665,167 @@ class LiveMarketTechnicalEngine:
             diff = closes[i] - closes[i - 1]
             gains.append(max(0.0, diff))
             losses.append(max(0.0, -diff))
-        recent_g = gains[-period:]
-        recent_l = losses[-period:]
-        avg_g = sum(recent_g) / period
-        avg_l = sum(recent_l) / period
-        if avg_l == 0:
-            return 68.0 if avg_g > 0 else 50.0
+        avg_g = sum(gains[:period]) / period
+        avg_l = sum(losses[:period]) / period
+        for i in range(period, len(gains)):
+            avg_g = (avg_g * (period - 1) + gains[i]) / period
+            avg_l = (avg_l * (period - 1) + losses[i]) / period
+        if avg_l == 0.0:
+            return 72.0 if avg_g > 0.0 else 50.0
         rs = avg_g / avg_l
         return round(100.0 - (100.0 / (1.0 + rs)), 2)
 
     @staticmethod
-    def _analyze_candles(candles: list, source: str) -> dict:
-        if not candles or len(candles) < 8:
+    def _calc_bollinger(closes: list, period: int = 20, mult: float = 2.0) -> tuple:
+        window = closes[-period:] if len(closes) >= period else closes
+        mean = sum(window) / len(window)
+        var = sum((x - mean) ** 2 for x in window) / len(window)
+        std = math.sqrt(var)
+        return (mean - mult * std, mean, mean + mult * std)
+
+    @staticmethod
+    def _calc_macd(closes: list) -> tuple:
+        ema12 = LiveMarketTechnicalEngine._calc_ema_series(closes, 12)
+        ema26 = LiveMarketTechnicalEngine._calc_ema_series(closes, 26)
+        n = min(len(ema12), len(ema26))
+        macd_line = [ema12[i] - ema26[i] for i in range(-n, 0)]
+        signal_line = LiveMarketTechnicalEngine._calc_ema_series(macd_line, 9)
+        hist = macd_line[-1] - signal_line[-1] if macd_line and signal_line else 0.0
+        return (macd_line[-1] if macd_line else 0.0, signal_line[-1] if signal_line else 0.0, hist)
+
+    @staticmethod
+    def _calc_atr_adx(candles: list, period: int = 14) -> tuple:
+        trs = []
+        plus_dm = []
+        minus_dm = []
+        for i in range(1, len(candles)):
+            cur = candles[i]
+            prev = candles[i - 1]
+            tr = max(
+                cur["high"] - cur["low"],
+                abs(cur["high"] - prev["close"]),
+                abs(cur["low"] - prev["close"]),
+            )
+            up_move = cur["high"] - prev["high"]
+            down_move = prev["low"] - cur["low"]
+            pdm = up_move if (up_move > down_move and up_move > 0) else 0.0
+            mdm = down_move if (down_move > up_move and down_move > 0) else 0.0
+            trs.append(tr)
+            plus_dm.append(pdm)
+            minus_dm.append(mdm)
+
+        use_n = min(period, len(trs))
+        if use_n == 0:
+            return (1e-6, 15.0)
+        atr = sum(trs[-use_n:]) / use_n
+        sm_plus = sum(plus_dm[-use_n:]) / use_n
+        sm_minus = sum(minus_dm[-use_n:]) / use_n
+        denom = max(1e-12, atr)
+        plus_di = (sm_plus / denom) * 100.0
+        minus_di = (sm_minus / denom) * 100.0
+        di_sum = max(1e-12, plus_di + minus_di)
+        dx = abs(plus_di - minus_di) / di_sum * 100.0
+        return (max(1e-9, atr), round(min(60.0, dx), 1))
+
+    @classmethod
+    def _analyze_candles(cls, candles: list, source: str) -> dict:
+        if not candles or len(candles) < 15:
             return {"valid": False}
 
         closes = [c["close"] for c in candles]
         last = candles[-1]
         prev = candles[-2]
 
-        ema_fast = LiveMarketTechnicalEngine._calc_ema(closes[-10:], 5)
-        ema_slow = LiveMarketTechnicalEngine._calc_ema(closes, 14)
-        rsi = LiveMarketTechnicalEngine._calc_rsi(closes, min(14, len(closes) - 1))
-        momentum = closes[-1] - closes[-3] if len(closes) >= 3 else closes[-1] - closes[-2]
+        ema5_s = cls._calc_ema_series(closes, 5)
+        ema14_s = cls._calc_ema_series(closes, 14)
+        ema21_s = cls._calc_ema_series(closes, 21)
 
-        ranges = [max(1e-9, c["high"] - c["low"]) for c in candles[-8:-1]]
-        avg_range = sum(ranges) / len(ranges) if ranges else 1e-9
-        adx_approx = round(min(50.0, 16.0 + abs(ema_fast - ema_slow) / max(1e-9, avg_range) * 24.0), 1)
+        ema5 = ema5_s[-1]
+        ema14 = ema14_s[-1]
+        ema21 = ema21_s[-1]
+        rsi = cls._calc_rsi(closes, 14)
+        bb_lower, bb_mid, bb_upper = cls._calc_bollinger(closes, 20, 2.0)
+        macd_val, macd_sig, macd_hist = cls._calc_macd(closes)
+        atr, adx = cls._calc_atr_adx(candles, 14)
 
-        if ema_fast >= ema_slow and (momentum >= 0 or last["close"] >= prev["close"]) and rsi <= 78.0:
-            return {
-                "valid": True,
-                "signal": "CALL",
-                "rsi": rsi,
-                "adx": max(18.5, adx_approx),
-                "ema_bias": "UP",
-                "momentum": momentum,
-                "source": source,
-            }
+        call_pts = 0.0
+        put_pts = 0.0
 
-        if ema_fast <= ema_slow and (momentum <= 0 or last["close"] <= prev["close"]) and rsi >= 22.0:
-            return {
-                "valid": True,
-                "signal": "PUT",
-                "rsi": rsi,
-                "adx": max(18.5, adx_approx),
-                "ema_bias": "DOWN",
-                "momentum": momentum,
-                "source": source,
-            }
+        # 1. Multi-EMA Trend Alignment (EMA 5 / 14 / 21)
+        if ema5 > ema14 and ema14 >= ema21:
+            call_pts += 25.0
+        elif ema5 > ema14:
+            call_pts += 15.0
+        if ema5 < ema14 and ema14 <= ema21:
+            put_pts += 25.0
+        elif ema5 < ema14:
+            put_pts += 15.0
 
-        fallback_sig = "CALL" if closes[-1] >= closes[-2] else "PUT"
+        # 2. RSI Momentum & Reversal Zone
+        if 34.0 <= rsi <= 68.0 and closes[-1] >= prev["close"]:
+            call_pts += 20.0
+        elif rsi < 32.0 and last["close"] > last["open"]:
+            call_pts += 18.0
+        if 32.0 <= rsi <= 66.0 and closes[-1] <= prev["close"]:
+            put_pts += 20.0
+        elif rsi > 68.0 and last["close"] < last["open"]:
+            put_pts += 18.0
+
+        # 3. MACD Histogram & Crossover
+        if macd_hist > 0 or macd_val > macd_sig:
+            call_pts += 20.0
+        if macd_hist < 0 or macd_val < macd_sig:
+            put_pts += 20.0
+
+        # 4. Bollinger Band Position & Candle Body Confirmation
+        body = last["close"] - last["open"]
+        if closes[-1] <= bb_lower * 1.001 and body > 0:
+            call_pts += 15.0
+        elif closes[-1] >= bb_mid and body > 0:
+            call_pts += 10.0
+
+        if closes[-1] >= bb_upper * 0.999 and body < 0:
+            put_pts += 15.0
+        elif closes[-1] <= bb_mid and body < 0:
+            put_pts += 10.0
+
+        # 5. ADX Trend Strength Bonus
+        if adx >= 18.0:
+            if call_pts >= put_pts:
+                call_pts += 10.0
+            else:
+                put_pts += 10.0
+
+        if call_pts > put_pts and call_pts >= 40.0:
+            signal = "CALL"
+            score = min(94.0, 55.0 + call_pts * 0.42)
+            ema_bias = "UP"
+        elif put_pts > call_pts and put_pts >= 40.0:
+            signal = "PUT"
+            score = min(94.0, 55.0 + put_pts * 0.42)
+            ema_bias = "DOWN"
+        else:
+            return {"valid": False}
+
         return {
             "valid": True,
-            "signal": fallback_sig,
+            "signal": signal,
             "rsi": rsi,
-            "adx": max(18.0, adx_approx),
-            "ema_bias": "UP" if fallback_sig == "CALL" else "DOWN",
-            "momentum": momentum,
+            "adx": max(16.0, adx),
+            "macd_hist": round(macd_hist, 6),
+            "ema_bias": ema_bias,
+            "score": round(score, 1),
             "source": source,
         }
 
     @staticmethod
     def fetch_binance_candles(binance_pair: str, interval: str = "1m") -> list:
         try:
-            url = f"{BINANCE_REST_API}?symbol={binance_pair}&interval={interval}&limit=20"
-            resp = http_session.get(url, timeout=1.1)
+            url = f"{BINANCE_REST_API}?symbol={binance_pair}&interval={interval}&limit=35"
+            resp = http_session.get(url, timeout=1.3)
             if resp.status_code == 200:
                 rows = resp.json()
-                if isinstance(rows, list) and len(rows) >= 8:
+                if isinstance(rows, list) and len(rows) >= 15:
                     return [
                         {
                             "open": float(r[1]),
@@ -707,12 +845,12 @@ class LiveMarketTechnicalEngine:
             if not api_key:
                 continue
             try:
-                url = f"https://api.twelvedata.com/time_series?symbol={symbol}&interval={interval}&outputsize=18&apikey={api_key}"
-                resp = http_session.get(url, timeout=1.1)
+                url = f"https://api.twelvedata.com/time_series?symbol={symbol}&interval={interval}&outputsize=35&apikey={api_key}"
+                resp = http_session.get(url, timeout=1.3)
                 if resp.status_code == 200:
                     data = resp.json()
                     vals = data.get("values")
-                    if isinstance(vals, list) and len(vals) >= 8:
+                    if isinstance(vals, list) and len(vals) >= 15:
                         twelvedata_pool.mark_active(api_key)
                         return [
                             {
@@ -735,12 +873,12 @@ class LiveMarketTechnicalEngine:
                 continue
             try:
                 url = f"https://www.alphavantage.co/query?function=FX_INTRADAY&from_symbol={base}&to_symbol={pair_quote}&interval=1min&apikey={key}"
-                resp = http_session.get(url, timeout=1.1)
+                resp = http_session.get(url, timeout=1.3)
                 if resp.status_code == 200:
                     series = resp.json().get("Time Series FX (1min)")
-                    if isinstance(series, dict) and len(series) >= 8:
+                    if isinstance(series, dict) and len(series) >= 15:
                         alphavantage_pool.mark_active(key)
-                        ordered = sorted(series.items())[-18:]
+                        ordered = sorted(series.items())[-35:]
                         return [
                             {
                                 "open": float(v["1. open"]),
@@ -759,39 +897,21 @@ class LiveMarketTechnicalEngine:
         interval = "1min"
         if resolved.get("binance_pair"):
             candles = cls.fetch_binance_candles(resolved["binance_pair"], "1m")
-            res = cls._analyze_candles(candles, "Binance")
+            res = cls._analyze_candles(candles, "Binance-EMA/RSI/MACD/BB")
             if res.get("valid"):
                 return res
 
         td_candles = cls.fetch_twelvedata_candles(resolved["symbol"], interval)
-        res = cls._analyze_candles(td_candles, "TwelveData")
+        res = cls._analyze_candles(td_candles, "TwelveData-EMA/RSI/MACD/BB")
         if res.get("valid"):
             return res
 
         av_candles = cls.fetch_alphavantage_fx(resolved["base"], resolved["quote"])
-        res = cls._analyze_candles(av_candles, "AlphaVantage")
+        res = cls._analyze_candles(av_candles, "AlphaVantage-EMA/RSI/MACD/BB")
         if res.get("valid"):
             return res
 
-        fallback_td = cls.fetch_twelvedata_candles("EUR/USD", interval)
-        res = cls._analyze_candles(fallback_td, "TwelveData-FX")
-        if res.get("valid"):
-            return res
-
-        fallback_btc = cls.fetch_binance_candles("BTCUSDT", "1m")
-        res = cls._analyze_candles(fallback_btc, "Binance-Spot")
-        if res.get("valid"):
-            return res
-
-        return {
-            "valid": True,
-            "signal": "CALL",
-            "rsi": 54.0,
-            "adx": 22.0,
-            "ema_bias": "UP",
-            "momentum": 0.0002,
-            "source": "LiveEngine",
-        }
+        return {"valid": False}
 
 
 class NewsAndAIVerifier:
@@ -840,7 +960,7 @@ class NewsAndAIVerifier:
                             {"role": "user", "content": prompt},
                         ],
                     },
-                    timeout=0.85,
+                    timeout=0.9,
                 )
                 if resp.status_code == 200:
                     groq_pool.mark_active(key)
@@ -859,7 +979,7 @@ class NewsAndAIVerifier:
                 g_resp = http_session.post(
                     f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={g_key}",
                     json={"contents": [{"parts": [{"text": prompt}]}]},
-                    timeout=0.85,
+                    timeout=0.9,
                 )
                 if g_resp.status_code == 200:
                     gemini_pool.mark_active(g_key)
@@ -883,7 +1003,7 @@ class NewsAndAIVerifier:
                         "max_tokens": 8,
                         "messages": [{"role": "user", "content": prompt}],
                     },
-                    timeout=0.85,
+                    timeout=0.9,
                 )
                 if or_resp.status_code == 200:
                     openrouter_pool.mark_active(or_key)
@@ -967,25 +1087,32 @@ def get_signal():
     resolved = AllMarketResolver.resolve(raw_asset, payout)
     analysis = LiveMarketTechnicalEngine.get_live_market_analysis(resolved, mode)
 
+    if not analysis.get("valid"):
+        res = jsonify({
+            "bot": "BULLET AI BOT",
+            "mode": mode,
+            "asset": resolved["raw"],
+            "market_type": resolved["category"],
+            "signal": "WAIT",
+            "direction": "WAIT",
+            "confidence": 0,
+            "reason": "Insufficient live candle confluence",
+            "status": "HOLD_WAIT"
+        })
+        res.headers.add("Access-Control-Allow-Origin", "*")
+        return res
+
     candidate_sig = analysis["signal"]
     rsi = analysis["rsi"]
     adx = analysis["adx"]
     ema_bias = analysis["ema_bias"]
-
-    score = 66.0
-    if adx >= 20.0:
-        score += 10.0
-    if (candidate_sig == "CALL" and rsi <= 68.0) or (candidate_sig == "PUT" and rsi >= 32.0):
-        score += 8.0
-    if ema_bias == ("UP" if candidate_sig == "CALL" else "DOWN"):
-        score += 6.0
 
     ctx_str = f"Asset={resolved['raw']} ({resolved['category']}), RSI={rsi}, ADX={adx}, EMA={ema_bias}, Feed={analysis['source']}"
     ai_sig = NewsAndAIVerifier.verify_with_ai(ctx_str, candidate_sig)
     balanced_sig = _balance_signal_side(session_key, ai_sig)
 
     _ping_quantex_health()
-    conf = int(min(94, max(78, round(max(score, MIN_CONFLUENCE_SCORE)))))
+    conf = int(min(94, max(76, round(max(analysis.get("score", 76.0), MIN_CONFLUENCE_SCORE)))))
     res = jsonify({
         "bot": "BULLET AI BOT",
         "mode": mode,
